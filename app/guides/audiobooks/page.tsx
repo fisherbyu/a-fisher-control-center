@@ -7,7 +7,8 @@ import { getViewer, hasPermission } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
-const AUDIOBOOKS_URL = 'https://audiobooks.fisherandrew.org';
+const AUDIOBOOKS_HOST = 'audiobooks.fisherandrew.org';
+const AUDIOBOOKS_URL = `https://${AUDIOBOOKS_HOST}`;
 
 /** Heading + content with the same tight gap in every section */
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -39,12 +40,13 @@ export default async function AudiobooksGuidePage() {
                     <Section title="iPhone">
                         <OrderedList
                             items={[
-                                'Install ShelfPlayer from the App Store.',
+                                'Install Audiobooth from the App Store.',
                                 <>
-                                    Open it and enter the server <Code>{AUDIOBOOKS_URL}</Code>
+                                    Open it and enter the server <Code>{AUDIOBOOKS_HOST}</Code>
                                 </>,
+                                'Select "OIDC (SSO)" under Authentication Method.',
                                 <>
-                                    Tap Continue in your browser and log in with your username (
+                                    Tap Login with SSO and log in with your username (
                                     <Code>{viewer.username}</Code>) and your usual password.
                                 </>,
                             ]}
