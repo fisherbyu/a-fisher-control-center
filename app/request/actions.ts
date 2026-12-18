@@ -1,0 +1,53 @@
+'use server';
+
+export type Field = 'name' | 'email' | 'note';
+
+/**
+ * What the form shows after a submit: field errors to fix, or the thank-you message. `values`
+ * sends back what was typed, since React clears a form after each submit.
+ */
+export type RequestState =
+    | { status: 'idle' }
+    | {
+          status: 'invalid';
+          errors: Partial<Record<Field, string>>;
+          values: Record<Field, string>;
+      }
+    | { status: 'sent' };
+
+const MAX_NAME = 100;
+// Longest valid email address
+const MAX_EMAIL = 254;
+const MAX_NOTE = 500;
+
+// Something@something.something; the setup link sent on approval is the real check
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const readField = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
+
+/**
+ * Checks a request to join. The page is public, so everything is re-checked here; the browser's
+ * own checks are only a convenience.
+ * For now nothing is saved: the next step stores it and emails Andrew.
+ */
+export const submitRequest = async (
+    _previous: RequestState,
+    formData: FormData
+): Promise<RequestState> => {
+    const name = readField(formData, 'name');
+    const email = readField(formData, 'email').toLowerCase();
+    const note = readField(formData, 'note');
+
+    const errors: Extract<RequestState, { status: 'invalid' }>['errors'] = {};
+    if (!name) errors.name = 'Enter your name';
+    else if (name.length > MAX_NAME) errors.name = `Keep it under ${MAX_NAME} characters`;
+    if (!EMAIL_PATTERN.test(email) || email.length > MAX_EMAIL)
+        errors.email = 'Enter a valid email';
+    if (note.length > MAX_NOTE) errors.note = `Keep it under ${MAX_NOTE} characters`;
+
+    if (Object.keys(errors).length > 0) {
+        return { status: 'invalid', errors, values: { name, email, note } };
+    }
+
+    return { status: 'sent' };
+};
