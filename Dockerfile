@@ -27,9 +27,12 @@ COPY --from=builder --chown=node:node /app/public ./public
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+# SQLite database (home.db) goes in the /data mount, so it survives redeploys and is backed up
+ENV DATA_DIR=/data
 
 # Run as the image's built-in node user (uid 1000), not root, so the container can drop all
-# Linux capabilities. /data (later: invites and access levels) is owned by uid 1000 on the server.
+# Linux capabilities. /data (requests, later invites and access levels) is owned by uid 1000 on
+# the server.
 USER node
 
 # Runtime config comes from the stack's .env at docker run; who's logged in comes from the
