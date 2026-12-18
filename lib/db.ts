@@ -25,6 +25,14 @@ const MIGRATIONS = [
     CREATE UNIQUE INDEX requests_one_pending_per_email ON requests (email) WHERE status = 'pending';`,
     // 2: the apps Andrew chose when approving, as their perm_* groups, comma-separated
     `ALTER TABLE requests ADD COLUMN permissions TEXT NOT NULL DEFAULT '';`,
+    // 3: the setup link emailed on approval (only its hash, single use, expires) and the account
+    // made from it
+    `ALTER TABLE requests ADD COLUMN setup_token_hash TEXT;
+    ALTER TABLE requests ADD COLUMN setup_expires_at TEXT;
+    ALTER TABLE requests ADD COLUMN username TEXT;
+    ALTER TABLE requests ADD COLUMN joined_at TEXT;
+    CREATE UNIQUE INDEX requests_setup_token ON requests (setup_token_hash)
+        WHERE setup_token_hash IS NOT NULL;`,
 ];
 
 /**
