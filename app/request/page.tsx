@@ -11,7 +11,7 @@ export default function RequestPage() {
         <>
             <PageHeader
                 title="Request access"
-                description="Ask Andrew for an account on his apps."
+                description="Ask for an account on Andrew's apps."
                 center
             />
             <Container as="section">

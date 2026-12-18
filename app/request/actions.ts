@@ -1,10 +1,12 @@
 'use server';
+import { addRequest } from '@/lib/requests';
 
 export type Field = 'name' | 'email' | 'note';
 
 /**
- * What the form shows after a submit: field errors to fix, or the thank-you message. `values`
- * sends back what was typed, since React clears a form after each submit.
+ * What the form shows after a submit: field errors to fix, the thank-you message, or a "try
+ * later" message if saving failed. `values` sends back what was typed, since React clears a form
+ * after each submit.
  */
 export type RequestState =
     | { status: 'idle' }
@@ -13,7 +15,8 @@ export type RequestState =
           errors: Partial<Record<Field, string>>;
           values: Record<Field, string>;
       }
-    | { status: 'sent' };
+    | { status: 'sent' }
+    | { status: 'failed' };
 
 const MAX_NAME = 100;
 // Longest valid email address
@@ -26,9 +29,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const readField = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
 
 /**
- * Checks a request to join. The page is public, so everything is re-checked here; the browser's
- * own checks are only a convenience.
- * For now nothing is saved: the next step stores it and emails Andrew.
+ * Checks and saves a request to join. The page is public, so everything is re-checked here; the
+ * browser's own checks are only a convenience.
  */
 export const submitRequest = async (
     _previous: RequestState,
@@ -47,6 +49,15 @@ export const submitRequest = async (
 
     if (Object.keys(errors).length > 0) {
         return { status: 'invalid', errors, values: { name, email, note } };
+    }
+
+    try {
+        // Same thank-you whether or not this email already had a request waiting, so the form
+        // can't be used to find out who has asked
+        addRequest({ name, email, note });
+    } catch (error) {
+        console.error('Saving a request failed', error);
+        return { status: 'failed' };
     }
 
     return { status: 'sent' };

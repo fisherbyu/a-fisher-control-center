@@ -21,6 +21,15 @@ export function RequestForm() {
         );
     }
 
+    if (state.status === 'failed') {
+        return (
+            <Text align="center">
+                Something went wrong sending your request. Please try again later or reach out to
+                Andrew.
+            </Text>
+        );
+    }
+
     const errors = state.status === 'invalid' ? state.errors : {};
     const values = state.status === 'invalid' ? state.values : undefined;
     const errorFor = (field: Field) => (hidden[field] === state ? undefined : errors[field]);
