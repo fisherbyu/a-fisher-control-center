@@ -29,6 +29,19 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const readField = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
 
+/** Always one line: line breaks, tabs and other control characters become single spaces. */
+const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
+/**
+ * Keeps line breaks (a note can be a few lines) but makes them all plain `\n`, and drops other
+ * control characters, so nothing odd ends up in the database or the email.
+ */
+const cleanLines = (text: string) =>
+    text
+        .replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n')
+        .replace(/(?![\n\t])\p{Cc}/gu, '')
+        .trim();
+
 /**
  * Checks and saves a request to join, then emails Andrew about new ones. The page is public, so
  * everything is re-checked here; the browser's own checks are only a convenience.
@@ -37,9 +50,9 @@ export const submitRequest = async (
     _previous: RequestState,
     formData: FormData
 ): Promise<RequestState> => {
-    const name = readField(formData, 'name');
+    const name = oneLine(readField(formData, 'name'));
     const email = readField(formData, 'email').toLowerCase();
-    const note = readField(formData, 'note');
+    const note = cleanLines(readField(formData, 'note'));
 
     const errors: Extract<RequestState, { status: 'invalid' }>['errors'] = {};
     if (!name) errors.name = 'Enter your name';
