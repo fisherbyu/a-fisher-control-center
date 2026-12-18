@@ -12,11 +12,19 @@ const quote = (text: string) =>
         .join('\n');
 
 /** A request to join, as checked by the /request form. */
-export type NewRequest = { name: string; email: string; note: string };
+export type NewRequest = { firstName: string; lastName: string; email: string; note: string };
+
+/** How the app shows a person's name: "Sam Fisher". */
+export const fullName = ({ firstName, lastName }: { firstName: string; lastName: string }) =>
+    `${firstName} ${lastName}`;
 
 /** A saved request still waiting for Andrew's decision. */
-export type PendingRequest = NewRequest & {
+export type PendingRequest = {
     id: number;
+    /** First and last name together */
+    name: string;
+    email: string;
+    note: string;
     /** When it was sent, UTC, as SQLite writes it: `2026-12-18 08:53:45` */
     createdAt: string;
 };
@@ -26,25 +34,29 @@ export type PendingRequest = NewRequest & {
  * waiting.
  *
  * @example
- * const isNew = addRequest({ name: 'Sam', email: 'sam@example.com', note: '' });
+ * const isNew = addRequest({ firstName: 'Sam', lastName: 'Fisher', email: 'sam@example.com', note: '' });
  */
-export const addRequest = ({ name, email, note }: NewRequest) => {
+export const addRequest = (request: NewRequest) => {
     const result = getDb()
-        .prepare('INSERT INTO requests (name, email, note) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-        .run(name, email, note);
+        .prepare(
+            `INSERT INTO requests (name, first_name, last_name, email, note) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT DO NOTHING`
+        )
+        .run(fullName(request), request.firstName, request.lastName, request.email, request.note);
     return result.changes > 0;
 };
 
 /**
  * Emails Andrew (ADMIN_EMAIL) that someone asked to join. Kept in .env, not code, since this repo is
  * public. A stranger writes the name and note, so the app's own lines (including the real link)
- * come first, the name is one line (made so by the form), and every note line starts with "> ":
+ * come first, the names are one line each (made so by the form), and every note line starts with "> ":
  * nothing they type can pass for the app's text.
  *
  * @example
- * await notifyNewRequest({ name: 'Sam', email: 'sam@example.com', note: 'Cousin' });
+ * await notifyNewRequest({ firstName: 'Sam', lastName: 'Fisher', email: 'sam@example.com', note: 'Cousin' });
  */
-export const notifyNewRequest = async ({ name, email, note }: NewRequest) => {
+export const notifyNewRequest = async (request: NewRequest) => {
+    const { email, note } = request;
     const adminEmail = process.env.ADMIN_EMAIL;
     if (!adminEmail) throw new Error('ADMIN_EMAIL is not set');
 
@@ -52,7 +64,7 @@ export const notifyNewRequest = async ({ name, email, note }: NewRequest) => {
         to: adminEmail,
         subject: 'New request to join',
         text: [
-            `${name} (${email}) asked for an account.`,
+            `${fullName(request)} (${email}) asked for an account.`,
             `Review it: ${HOME_URL}/admin/requests`,
             note && `Their note:\n${quote(note)}`,
         ]

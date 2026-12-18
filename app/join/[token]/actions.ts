@@ -108,7 +108,13 @@ const createAccount = async (
 
     let created = false;
     try {
-        await createUser({ id: username, email: request.email, displayName: request.name });
+        await createUser({
+            id: username,
+            email: request.email,
+            displayName: request.name,
+            firstName: request.firstName,
+            lastName: request.lastName,
+        });
         created = true;
         await addUserToGroups(username, request.permissions);
         await setPassword(username, password);

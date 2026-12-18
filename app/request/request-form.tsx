@@ -5,7 +5,7 @@ import { submitRequest, type Field, type RequestState } from './actions';
 
 const INITIAL: RequestState = { status: 'idle' };
 
-/** Name, email and an optional note. After sending, swaps itself for a thank-you message. */
+/** First and last name, email and an optional note. After sending, swaps itself for a thank-you message. */
 export function RequestForm() {
     const [state, formAction, pending] = useActionState(submitRequest, INITIAL);
     // thread-ui blocks submitting while a field has an error, so editing a field hides its error.
@@ -38,14 +38,25 @@ export function RequestForm() {
     return (
         <form action={formAction} className="flex flex-col gap-4 max-w-md mx-auto">
             {/* defaultValue puts back what was typed after an error */}
-            <TextInput
-                name="name"
-                title="Your name"
-                required
-                defaultValue={values?.name}
-                error={errorFor('name')}
-                onChange={hideError('name')}
-            />
+            {/* Side by side on wider screens, stacked on phones */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextInput
+                    name="firstName"
+                    title="First name"
+                    required
+                    defaultValue={values?.firstName}
+                    error={errorFor('firstName')}
+                    onChange={hideError('firstName')}
+                />
+                <TextInput
+                    name="lastName"
+                    title="Last name"
+                    required
+                    defaultValue={values?.lastName}
+                    error={errorFor('lastName')}
+                    onChange={hideError('lastName')}
+                />
+            </div>
             <TextInput
                 name="email"
                 title="Email"

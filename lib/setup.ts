@@ -8,7 +8,11 @@ const HOME_URL = 'https://home.fisherandrew.org';
 /** An approved request whose person hasn't finished setting up yet. */
 export type SetupRequest = {
     id: number;
+    /** First and last name together */
     name: string;
+    /** Empty for requests sent before names were asked separately */
+    firstName: string;
+    lastName: string;
     email: string;
     /** perm_* groups Andrew chose when approving */
     permissions: string[];
@@ -46,8 +50,8 @@ export const createSetupLink = (requestId: number) => {
 export const findSetupRequest = (token: string): SetupRequest | null => {
     const row = getDb()
         .prepare(
-            `SELECT id, name, email, permissions FROM requests
-             WHERE setup_token_hash = ? AND setup_expires_at > datetime('now')
+            `SELECT id, name, first_name AS firstName, last_name AS lastName, email, permissions
+             FROM requests WHERE setup_token_hash = ? AND setup_expires_at > datetime('now')
                AND status = 'approved' AND joined_at IS NULL`
         )
         .get(hashToken(token)) as

@@ -33,6 +33,10 @@ const MIGRATIONS = [
     ALTER TABLE requests ADD COLUMN joined_at TEXT;
     CREATE UNIQUE INDEX requests_setup_token ON requests (setup_token_hash)
         WHERE setup_token_hash IS NOT NULL;`,
+    // 4: first and last name, asked separately from now on (LLDAP keeps both). `name` stays as
+    // "First Last" for display; older requests only have `name`
+    `ALTER TABLE requests ADD COLUMN first_name TEXT NOT NULL DEFAULT '';
+    ALTER TABLE requests ADD COLUMN last_name TEXT NOT NULL DEFAULT '';`,
 ];
 
 /**
