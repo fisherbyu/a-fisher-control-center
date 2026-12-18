@@ -2,7 +2,7 @@
 import { after } from 'next/server';
 import { addRequest, notifyNewRequest } from '@/lib/requests';
 
-export type Field = 'name' | 'email' | 'note';
+export type Field = 'firstName' | 'lastName' | 'email' | 'note';
 
 /**
  * What the form shows after a submit: field errors to fix, the thank-you message, or a "try
@@ -19,7 +19,8 @@ export type RequestState =
     | { status: 'sent' }
     | { status: 'failed' };
 
-const MAX_NAME = 100;
+// Each of first and last name
+const MAX_NAME = 50;
 // Longest valid email address
 const MAX_EMAIL = 254;
 const MAX_NOTE = 500;
@@ -50,24 +51,27 @@ export const submitRequest = async (
     _previous: RequestState,
     formData: FormData
 ): Promise<RequestState> => {
-    const name = oneLine(readField(formData, 'name'));
+    const firstName = oneLine(readField(formData, 'firstName'));
+    const lastName = oneLine(readField(formData, 'lastName'));
     const email = readField(formData, 'email').toLowerCase();
     const note = cleanLines(readField(formData, 'note'));
 
     const errors: Extract<RequestState, { status: 'invalid' }>['errors'] = {};
-    if (!name) errors.name = 'Enter your name';
-    else if (name.length > MAX_NAME) errors.name = `Keep it under ${MAX_NAME} characters`;
+    if (!firstName) errors.firstName = 'Enter your first name';
+    else if (firstName.length > MAX_NAME) errors.firstName = `Keep it under ${MAX_NAME} characters`;
+    if (!lastName) errors.lastName = 'Enter your last name';
+    else if (lastName.length > MAX_NAME) errors.lastName = `Keep it under ${MAX_NAME} characters`;
     if (!EMAIL_PATTERN.test(email) || email.length > MAX_EMAIL)
         errors.email = 'Enter a valid email';
     if (note.length > MAX_NOTE) errors.note = `Keep it under ${MAX_NOTE} characters`;
 
     if (Object.keys(errors).length > 0) {
-        return { status: 'invalid', errors, values: { name, email, note } };
+        return { status: 'invalid', errors, values: { firstName, lastName, email, note } };
     }
 
     let isNew: boolean;
     try {
-        isNew = addRequest({ name, email, note });
+        isNew = addRequest({ firstName, lastName, email, note });
     } catch (error) {
         console.error('Saving a request failed', error);
         return { status: 'failed' };
@@ -78,7 +82,7 @@ export const submitRequest = async (
     // The request is already saved, so a failed email only gets logged
     if (isNew) {
         after(() =>
-            notifyNewRequest({ name, email, note }).catch((error) =>
+            notifyNewRequest({ firstName, lastName, email, note }).catch((error) =>
                 console.error('Emailing about a new request failed', error)
             )
         );

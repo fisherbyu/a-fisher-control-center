@@ -114,9 +114,21 @@ export const listUsers = async (): Promise<DirectoryUser[]> => {
  * Creates a user with no password: nobody can log in as them until one is set over LDAP.
  *
  * @example
- * await createUser({ id: 'sam', email: 'sam@example.com', displayName: 'Sam' });
+ * await createUser({
+ *     id: 'sam',
+ *     email: 'sam@example.com',
+ *     displayName: 'Sam Fisher',
+ *     firstName: 'Sam',
+ *     lastName: 'Fisher',
+ * });
  */
-export const createUser = async (user: { id: string; email: string; displayName: string }) => {
+export const createUser = async (user: {
+    id: string;
+    email: string;
+    displayName: string;
+    firstName: string;
+    lastName: string;
+}) => {
     await graphql('mutation ($user: CreateUserInput!) { createUser(user: $user) { id } }', {
         user,
     });
