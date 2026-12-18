@@ -105,3 +105,29 @@ export const declineRequest = (id: number) =>
              WHERE id = ? AND status = 'pending'`
         )
         .run(id).changes > 0;
+
+/**
+ * Puts an approved request back in the waiting list, undoing the approval and its setup link.
+ * Used when the setup email couldn't be sent, so Andrew can simply approve again.
+ *
+ * @example
+ * reopenRequest(3);
+ */
+export const reopenRequest = (id: number) =>
+    getDb()
+        .prepare(
+            `UPDATE requests SET status = 'pending', permissions = '', decided_at = NULL,
+                setup_token_hash = NULL, setup_expires_at = NULL
+             WHERE id = ? AND status = 'approved' AND joined_at IS NULL`
+        )
+        .run(id).changes > 0;
+
+/**
+ * One request's name and email, any status.
+ *
+ * @example
+ * const request = getRequest(3);
+ */
+export const getRequest = (id: number) =>
+    getDb().prepare('SELECT id, name, email FROM requests WHERE id = ?').get(id) as
+        { id: number; name: string; email: string } | undefined;
