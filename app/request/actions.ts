@@ -1,5 +1,6 @@
 'use server';
-import { addRequest } from '@/lib/requests';
+import { after } from 'next/server';
+import { addRequest, notifyNewRequest } from '@/lib/requests';
 
 export type Field = 'name' | 'email' | 'note';
 
@@ -29,8 +30,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const readField = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim();
 
 /**
- * Checks and saves a request to join. The page is public, so everything is re-checked here; the
- * browser's own checks are only a convenience.
+ * Checks and saves a request to join, then emails Andrew about new ones. The page is public, so
+ * everything is re-checked here; the browser's own checks are only a convenience.
  */
 export const submitRequest = async (
     _previous: RequestState,
@@ -51,13 +52,23 @@ export const submitRequest = async (
         return { status: 'invalid', errors, values: { name, email, note } };
     }
 
+    let isNew: boolean;
     try {
-        // Same thank-you whether or not this email already had a request waiting, so the form
-        // can't be used to find out who has asked
-        addRequest({ name, email, note });
+        isNew = addRequest({ name, email, note });
     } catch (error) {
         console.error('Saving a request failed', error);
         return { status: 'failed' };
+    }
+
+    // Same thank-you, just as fast, whether or not this email already had a request waiting, so
+    // the form can't be used to find out who has asked: the email goes out after the reply.
+    // The request is already saved, so a failed email only gets logged
+    if (isNew) {
+        after(() =>
+            notifyNewRequest({ name, email, note }).catch((error) =>
+                console.error('Emailing about a new request failed', error)
+            )
+        );
     }
 
     return { status: 'sent' };
