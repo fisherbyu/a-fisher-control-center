@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     output: 'standalone',
     // Don't generate AGENTS.md / CLAUDE.md on next dev
     agentRules: false,
+    experimental: { agentUpgrade: false },
 };
 
 export default nextConfig;
