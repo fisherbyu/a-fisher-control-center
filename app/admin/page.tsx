@@ -2,12 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Container, PageHeader, Text } from 'thread-ui';
 import { requireAdmin } from '@/lib/admin';
+import { APPS } from '@/lib/apps';
+import { checkDirectory } from '@/lib/lldap';
 import { listPendingRequests } from '@/lib/requests';
 
-/** Admin home: links to each admin page. */
+/** One line on whether the app can reach LLDAP and the app groups exist. */
+const directoryLine = (status: Awaited<ReturnType<typeof checkDirectory>>) => {
+    if (!status.ok) return `Directory: can't connect (${status.error})`;
+    if (status.missing.length) return `Directory: missing groups ${status.missing.join(', ')}`;
+    return 'Directory: connected';
+};
+
+/** Admin home: links to each admin page, and whether LLDAP is reachable. */
 export default async function AdminPage() {
     const admin = await requireAdmin();
     const waiting = listPendingRequests().length;
+    const directory = await checkDirectory(APPS.map((app) => app.permission));
 
     return (
         <>
@@ -15,6 +25,9 @@ export default async function AdminPage() {
             <Container as="section">
                 <Text align="center">
                     <Link href="/admin/requests">Requests to join ({waiting} waiting)</Link>
+                </Text>
+                <Text align="center" size="sm" color="text-secondary">
+                    {directoryLine(directory)}
                 </Text>
             </Container>
         </>
