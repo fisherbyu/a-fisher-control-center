@@ -14,6 +14,13 @@ const quote = (text: string) =>
 /** A request to join, as checked by the /request form. */
 export type NewRequest = { name: string; email: string; note: string };
 
+/** A saved request still waiting for Andrew's decision. */
+export type PendingRequest = NewRequest & {
+    id: number;
+    /** When it was sent, UTC, as SQLite writes it: `2026-12-18 08:53:45` */
+    createdAt: string;
+};
+
 /**
  * Saves a request to join. Returns `false`, saving nothing, when this email already has one
  * waiting.
@@ -53,3 +60,48 @@ export const notifyNewRequest = async ({ name, email, note }: NewRequest) => {
             .join('\n\n'),
     });
 };
+
+/**
+ * Requests waiting for a decision, oldest first.
+ *
+ * @example
+ * const requests = listPendingRequests();
+ */
+export const listPendingRequests = () =>
+    getDb()
+        .prepare(
+            `SELECT id, name, email, note, created_at AS createdAt
+             FROM requests WHERE status = 'pending' ORDER BY id`
+        )
+        .all() as PendingRequest[];
+
+/**
+ * Approves a waiting request, saving the perm_* groups the account will get. Returns `false` if it
+ * wasn't waiting (already decided, or no such id), so a double click can't approve twice.
+ * The caller checks `permissions` are real app permissions.
+ *
+ * @example
+ * approveRequest(3, ['perm_books', 'perm_audiobooks']);
+ */
+export const approveRequest = (id: number, permissions: string[]) =>
+    getDb()
+        .prepare(
+            `UPDATE requests SET status = 'approved', permissions = ?, decided_at = datetime('now')
+             WHERE id = ? AND status = 'pending'`
+        )
+        .run(permissions.join(','), id).changes > 0;
+
+/**
+ * Declines a waiting request. Nothing is sent to them; they can ask again later. Returns `false` if
+ * it wasn't waiting.
+ *
+ * @example
+ * declineRequest(3);
+ */
+export const declineRequest = (id: number) =>
+    getDb()
+        .prepare(
+            `UPDATE requests SET status = 'declined', decided_at = datetime('now')
+             WHERE id = ? AND status = 'pending'`
+        )
+        .run(id).changes > 0;

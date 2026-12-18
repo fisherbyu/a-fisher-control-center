@@ -23,6 +23,8 @@ const MIGRATIONS = [
     );
     -- One waiting request per email; a repeat is ignored
     CREATE UNIQUE INDEX requests_one_pending_per_email ON requests (email) WHERE status = 'pending';`,
+    // 2: the apps Andrew chose when approving, as their perm_* groups, comma-separated
+    `ALTER TABLE requests ADD COLUMN permissions TEXT NOT NULL DEFAULT '';`,
 ];
 
 /**
