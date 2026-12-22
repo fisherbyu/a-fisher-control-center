@@ -4,6 +4,12 @@ import { sendEmail } from './email';
 
 const HOME_URL = 'https://home.fisherandrew.org';
 
+/**
+ * Most "new request" emails in any 24 hours. The form is public and only limited per visitor, so
+ * without this someone with many addresses could flood Andrew's inbox and use up the email quota.
+ */
+const MAX_EMAILS_PER_DAY = 10;
+
 /** Starts every line with "> ", the usual way to mark quoted text in a plain-text email. */
 const quote = (text: string) =>
     text
@@ -46,16 +52,36 @@ export const addRequest = (request: NewRequest) => {
     return result.changes > 0;
 };
 
+/** How many requests were saved in the last 24 hours, whatever was decided about them. */
+const countRecentRequests = () => {
+    const { count } = getDb()
+        .prepare(
+            `SELECT COUNT(*) AS count FROM requests WHERE created_at > datetime('now', '-1 day')`
+        )
+        .get() as { count: number };
+    return count;
+};
+
 /**
- * Emails Andrew (ADMIN_EMAIL) that someone asked to join. Kept in .env, not code, since this repo is
- * public. A stranger writes the name and note, so the app's own lines (including the real link)
- * come first, the names are one line each (made so by the form), and every note line starts with "> ":
- * nothing they type can pass for the app's text.
+ * Emails Andrew (ADMIN_EMAIL) that someone asked to join. Call it after saving the request: past
+ * MAX_EMAILS_PER_DAY requests in 24 hours it sends nothing, and the request just waits on
+ * /admin/requests.
+ *
+ * ADMIN_EMAIL is kept in .env, not code, since this repo is public. A stranger writes the name and
+ * note, so the app's own lines (including the real link) come first, the names are one line each
+ * (made so by the form), and every note line starts with "> ": nothing they type can pass for the
+ * app's text.
  *
  * @example
  * await notifyNewRequest({ firstName: 'Sam', lastName: 'Fisher', email: 'sam@example.com', note: 'Cousin' });
  */
 export const notifyNewRequest = async (request: NewRequest) => {
+    // Includes the request this email is about, since it's already saved
+    if (countRecentRequests() > MAX_EMAILS_PER_DAY) {
+        console.warn('Request saved without an email: daily email cap reached');
+        return;
+    }
+
     const { email, note } = request;
     const adminEmail = process.env.ADMIN_EMAIL;
     if (!adminEmail) throw new Error('ADMIN_EMAIL is not set');
