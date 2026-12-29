@@ -1,8 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Card, ColumnLayout, Container, InfoCard, PageHeader, Text } from 'thread-ui';
+import { ADMIN_PERMISSION } from '@/lib/admin';
 import { appsFor } from '@/lib/apps';
-import { getViewer } from '@/lib/viewer';
+import { getViewer, hasPermission } from '@/lib/viewer';
+import { AdminCards } from './admin/admin-cards';
 
 // Each person sees their own page, read from Authelia's headers on every request
 export const dynamic = 'force-dynamic';
@@ -70,6 +72,9 @@ export default async function Home() {
                     <Text align="center">No apps yet. Ask Andrew for access.</Text>
                 </Container>
             )}
+
+            {/* Nobody else sees that this exists */}
+            {hasPermission(viewer, ADMIN_PERMISSION) && <AdminCards title="Admin" />}
 
             <ColumnLayout
                 title="Your account"

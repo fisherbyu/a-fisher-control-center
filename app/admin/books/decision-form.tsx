@@ -1,0 +1,74 @@
+'use client';
+import { useActionState, type MouseEvent } from 'react';
+import { Button, Text } from 'thread-ui';
+import { decide, type DecisionState } from './actions';
+
+type DecisionFormProps = {
+    id: string;
+    /** The checked copy's fingerprint. Without it there's no yes */
+    fingerprint?: string;
+    canReject?: boolean;
+    canResend?: boolean;
+};
+
+const INITIAL: DecisionState = {};
+
+const confirmFirst = (question: string) => (event: MouseEvent) => {
+    if (!window.confirm(question)) event.preventDefault();
+};
+
+/** The buttons for one book, all the same size: whichever of no, send again and yes it can have right now. */
+export function DecisionForm({ id, fingerprint, canReject, canResend }: DecisionFormProps) {
+    const [state, formAction, pending] = useActionState(decide, INITIAL);
+    if (!fingerprint && !canReject && !canResend) return null;
+
+    return (
+        <form action={formAction} className="flex flex-col gap-3">
+            <input type="hidden" name="id" value={id} />
+            {fingerprint && <input type="hidden" name="fingerprint" value={fingerprint} />}
+            {state.error && <Text color="error">{state.error}</Text>}
+            <div className="grid grid-flow-col auto-cols-fr gap-3 lg:auto-cols-[9.5rem] lg:justify-end">
+                {canReject && (
+                    <Button
+                        type="submit"
+                        fullWidth
+                        name="decision"
+                        value="no"
+                        color="error"
+                        disabled={pending}
+                        onClick={confirmFirst("Delete this book? This can't be undone.")}
+                    >
+                        Delete
+                    </Button>
+                )}
+                {canResend && (
+                    <Button
+                        type="submit"
+                        fullWidth
+                        name="decision"
+                        value="again"
+                        color="neutral"
+                        disabled={pending}
+                        onClick={confirmFirst(
+                            "Send it again? If it's already in your library, you could get it twice."
+                        )}
+                    >
+                        Send it again
+                    </Button>
+                )}
+                {fingerprint && (
+                    <Button
+                        type="submit"
+                        fullWidth
+                        name="decision"
+                        value="yes"
+                        disabled={pending}
+                        onClick={confirmFirst('Add this book to your library?')}
+                    >
+                        Add to library
+                    </Button>
+                )}
+            </div>
+        </form>
+    );
+}
