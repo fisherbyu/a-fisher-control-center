@@ -9,6 +9,7 @@ import {
     rejectBook,
     resendBook,
     retryBook,
+    saveEdits,
     type AddedLinks,
 } from '@/lib/intake';
 
@@ -57,6 +58,36 @@ export const decide = async (
     // Also after an error: it can mean the book was already decided, e.g. in another tab
     revalidatePath('/admin', 'layout');
     return { error };
+};
+
+/** A whole book as it is in the form, whether or not you changed it. The service finds out what's different. */
+export type EditedBook = {
+    title: string;
+    authors: string[];
+    year: string;
+    chapters: { title: string; level: number; removed: boolean }[];
+};
+
+/** Keeps the edits as a draft, or checks the book again with them. */
+export const sendEdits = async (
+    id: string,
+    edited: EditedBook,
+    check: boolean
+): Promise<{ error?: string }> => {
+    await requireAdmin();
+    // Whatever was sent, not only what the form sends
+    if (typeof id !== 'string' || !isBookId(id)) return { error: 'Unknown book' };
+    if (typeof edited !== 'object' || edited === null) return { error: 'Nothing to save' };
+
+    try {
+        await saveEdits(id, edited, check === true);
+    } catch (error) {
+        if (error instanceof IntakeError) return { error: error.message };
+        throw error;
+    }
+    // A draft doesn't change anything on the other pages
+    if (check === true) revalidatePath('/admin', 'layout');
+    return {};
 };
 
 export type LinksState = { result?: AddedLinks; error?: string };

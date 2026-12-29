@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, type MouseEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button, Text } from 'thread-ui';
 import { decide, type DecisionState } from './actions';
 
@@ -10,6 +11,8 @@ type DecisionFormProps = {
     canReject?: boolean;
     canResend?: boolean;
     canRetry?: boolean;
+    /** There are edits that aren't in the book yet */
+    hasDraft?: boolean;
 };
 
 const INITIAL: DecisionState = {};
@@ -25,9 +28,11 @@ export function DecisionForm({
     canReject,
     canResend,
     canRetry,
+    hasDraft,
 }: DecisionFormProps) {
+    const router = useRouter();
     const [state, formAction, pending] = useActionState(decide, INITIAL);
-    if (!fingerprint && !canReject && !canResend && !canRetry) return null;
+    if (!fingerprint && !canReject && !canResend && !canRetry && !hasDraft) return null;
 
     return (
         <form action={formAction} className="flex flex-col gap-3">
@@ -72,6 +77,15 @@ export function DecisionForm({
                         disabled={pending}
                     >
                         Try again
+                    </Button>
+                )}
+                {hasDraft && (
+                    <Button
+                        fullWidth
+                        disabled={pending}
+                        onClick={() => router.push(`/admin/books/${id}/edit`)}
+                    >
+                        Finish editing
                     </Button>
                 )}
                 {fingerprint && (

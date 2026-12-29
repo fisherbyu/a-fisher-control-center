@@ -65,6 +65,25 @@ export type Finding = {
     examples: { file: string; line: number | null; text: string }[];
 };
 
+/** The details and chapters a book came with, which the edits start from. */
+export type Original = {
+    title: string;
+    authors: string[];
+    date: string;
+    /** Without the license, which can't be edited */
+    chapters: { title: string; level: number }[];
+    chapters_left_out?: number;
+};
+
+/** What you changed. Only the parts that are different from the original. */
+export type BookEdits = {
+    title?: string;
+    authors?: string[];
+    year?: string;
+    /** One for each chapter in the original, in the same order. The title is only there if it's different */
+    chapters?: { title?: string; level: number; removed?: true }[];
+};
+
 /** What the checks found. a-fisher-data-center/book-intake/report-example.json is a whole one. */
 export type Report = {
     decision: { result: Result; can_approve: boolean; reasons: string[] };
@@ -96,6 +115,12 @@ export type Report = {
         identifiers: string[];
         license_section: { found: boolean; starts_with?: string };
     } | null;
+    /** The next three aren't in reports from before books could be edited */
+    original?: Original | null;
+    /** The edits that are in this copy */
+    edits?: BookEdits;
+    /** The details of the copy you'd get */
+    details?: { title: string; authors: string[]; date: string } | null;
     chapters: { title: string; level: number }[];
     chapters_left_out: number;
     findings: Finding[];
@@ -104,7 +129,13 @@ export type Report = {
     images: { file: string; cover: boolean; action: string }[];
 };
 
-export type BookWithReport = Book & { report: Report | null; has_cover: boolean };
+export type BookWithReport = Book & {
+    report: Report | null;
+    has_cover: boolean;
+    can_edit: boolean;
+    /** Edits that aren't in the book yet */
+    draft: BookEdits | null;
+};
 
 /** Something the service couldn't or wouldn't do. The message is made to be shown. */
 export class IntakeError extends Error {
@@ -259,6 +290,17 @@ export const addLinks = async (text: string, othersAreFine: boolean) =>
 /** Downloads a book again, if that didn't work. */
 export const retryBook = async (id: string) => {
     await ask('POST', `${bookAddress(id)}/retry`);
+};
+
+/**
+ * Keeps your edits as a draft. With `check`, the book is also rebuilt with them and checked again. The service checks
+ * the edits themselves, and ignores anything it doesn't know.
+ */
+export const saveEdits = async (id: string, edits: object, check: boolean) => {
+    await ask('POST', `${bookAddress(id)}/edits`, {
+        body: JSON.stringify({ ...edits, check }),
+        headers: { 'Content-Type': 'application/json' },
+    });
 };
 
 /** Gives a book to the library. `fingerprint` is the sha256 of the copy in the report you saw. */

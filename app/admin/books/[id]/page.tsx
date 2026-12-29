@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { H2, H3, Icon, Text, type IconProps } from 'thread-ui';
 import { requireAdmin } from '@/lib/admin';
 import { getBook, IntakeError, type BookWithReport, type Finding, type Report } from '@/lib/intake';
 import { AutoRefresh } from '../auto-refresh';
 import { BookText } from '../book-text';
+import { CopyReport } from '../copy-report';
 import { DecisionForm } from '../decision-form';
 import {
     CHECKS,
@@ -38,18 +40,19 @@ const readBook = async (id: string) => {
     }
 };
 
-type PanelProps = { title: string; className?: string; children: ReactNode };
+type PanelProps = { title: string; action?: ReactNode; className?: string; children: ReactNode };
 
 /**
  * Looks like thread-ui's Card, which can't scroll inside. On a wide screen the title stays put and
  * whatever doesn't fit scrolls under it.
  */
-const Panel = ({ title, className = '', children }: PanelProps) => (
+const Panel = ({ title, action, className = '', children }: PanelProps) => (
     <section
         className={`flex min-h-0 min-w-0 flex-col rounded-md border border-solid border-[var(--thread-structure-subtle)] bg-[var(--thread-surface)] shadow-sm ${className}`}
     >
-        <div className="px-5 pb-3 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pb-3 pt-5">
             <H3 marginBottom={false}>{title}</H3>
+            {action}
         </div>
         <div className="min-h-0 px-5 pb-5 lg:overflow-y-auto">{children}</div>
     </section>
@@ -101,15 +104,33 @@ const Examples = ({ finding: { examples, count } }: { finding: Finding }) => (
     </>
 );
 
+/** For the details and the chapters. With a draft, "Finish editing" is up with the buttons instead. */
+const EditLink = ({ book }: { book: BookWithReport }) =>
+    book.can_edit &&
+    !book.draft && (
+        <Link
+            href={`/admin/books/${book.id}/edit`}
+            title="Change the title, authors, year and chapters"
+            className="flex w-fit items-center gap-1.5 no-underline"
+        >
+            <Icon name="PencilSimple" size={16} color="info" />
+            <Text as="span" size="sm" color="info">
+                Edit book
+            </Text>
+        </Link>
+    );
+
 /** What book it is, the buttons, and where it's up to. */
 const Top = ({ book }: { book: BookWithReport }) => {
     const { id, state, report } = book;
-    const canApprove = state === 'ready' && book.can_approve;
+    // With edits that aren't in it yet, a yes would be for the wrong book
+    const canApprove = state === 'ready' && book.can_approve && !book.draft;
     const rights = report?.rights;
-    const authors = rights?.authors.join(', ');
+    const details = report?.details ?? rights;
+    const authors = details?.authors.join(', ');
     const facts = [
         rights?.publisher,
-        describeBookDate(rights?.date),
+        describeBookDate(details?.date),
         describeLanguage(rights?.language),
     ];
 
@@ -142,6 +163,8 @@ const Top = ({ book }: { book: BookWithReport }) => {
                 <Text size="sm" color="text-secondary">
                     <BookText>{facts.filter(Boolean).join(' · ')}</BookText>
                 </Text>
+                {/* Without chapters there's no card to put it in */}
+                {report?.chapters.length === 0 && <EditLink book={book} />}
             </div>
             <div className="col-span-full empty:hidden lg:col-span-1">
                 <DecisionForm
@@ -153,6 +176,7 @@ const Top = ({ book }: { book: BookWithReport }) => {
                     }
                     canResend={state === 'given'}
                     canRetry={state === 'not_downloaded'}
+                    hasDraft={book.can_edit && !!book.draft}
                 />
             </div>
             {/* Fills the space beside the cover, or the whole width on a phone */}
@@ -181,6 +205,9 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
                 <div className="flex min-w-0 flex-col gap-3">
                     <Text weight="semibold">{describeState(book)}</Text>
                     {book.problem && <Text>{book.problem}</Text>}
+                    {book.can_edit && book.draft && (
+                        <Text>You have edits that aren&apos;t in the book yet</Text>
+                    )}
                     {/* Until there's a report, which has it too */}
                     {!report && book.link && (
                         <Text size="sm" color="text-secondary">
@@ -214,8 +241,14 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
 };
 
 /** What's in the book, the main thing on the page. */
-const Chapters = ({ report: { chapters, chapters_left_out: leftOut } }: { report: Report }) => (
-    <Panel title="Chapters">
+const Chapters = ({
+    book,
+    report: { chapters, chapters_left_out: leftOut },
+}: {
+    book: BookWithReport;
+    report: Report;
+}) => (
+    <Panel title="Chapters" action={<EditLink book={book} />}>
         <ol className="m-0 list-none p-0">
             {chapters.map(({ title, level }, i) => (
                 <li
@@ -305,7 +338,11 @@ const Work = ({ report }: { report: Report }) => {
     const leftOut = images.length - redrawn;
 
     return (
-        <Panel title="Checked and cleaned" className="lg:max-h-full lg:flex-1">
+        <Panel
+            title="Checked and cleaned"
+            action={<CopyReport report={report} />}
+            className="lg:max-h-full lg:flex-1"
+        >
             <div className="flex flex-col gap-5">
                 <WorkLine
                     icon={
@@ -430,7 +467,7 @@ const Origin = ({ book, report }: { book: BookWithReport; report: Report }) => {
 /** One book: what the checks found, and yes or no. */
 export default async function BookPage({ params }: { params: Promise<{ id: string }> }) {
     await requireAdmin();
-    const { book, error } = await readBook((await params).id);
+    const { book: found, error } = await readBook((await params).id);
     if (error) {
         return (
             <>
@@ -439,8 +476,11 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             </>
         );
     }
-    if (!book) notFound();
+    if (!found) notFound();
 
+    // While it's checked again after an edit, the old report is about a book that's gone
+    const isOld = found.state === 'queued' || found.state === 'checking';
+    const book = isOld ? { ...found, report: null } : found;
     const { report } = book;
     const hasChapters = !!report && report.chapters.length > 0;
     return (
@@ -451,7 +491,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                 <div
                     className={`grid gap-6 lg:min-h-64 lg:flex-1 lg:gap-4 xl:gap-6 lg:grid-cols-2 ${hasChapters ? '' : 'items-start'} lg:grid-rows-[minmax(0,1fr)]`}
                 >
-                    {hasChapters && <Chapters report={report} />}
+                    {hasChapters && <Chapters book={book} report={report} />}
                     {/* Without chapters, these two go beside each other instead */}
                     <div
                         className={
