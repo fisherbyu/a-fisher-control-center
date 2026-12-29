@@ -22,6 +22,9 @@ const TIMEOUT = 10_000;
 const UPLOAD_TIMEOUT = 15 * 60 * 1000;
 
 export type BookState =
+    | 'linked'
+    | 'downloading'
+    | 'not_downloaded'
     | 'queued'
     | 'checking'
     | 'ready'
@@ -39,8 +42,12 @@ export type Result = 'fixed' | 'needs_review' | 'blocked';
 /** A book in the list. */
 export type Book = {
     id: string;
-    /** The uploaded file's name */
+    /** The uploaded file's name. For a link, the name you gave it or a guess */
     name: string;
+    how: 'upload' | 'link';
+    link: string | null;
+    /** Why the link couldn't be downloaded */
+    problem: string | null;
     state: BookState;
     received_at: string;
     checked_at: string | null;
@@ -69,6 +76,7 @@ export type Report = {
     }[];
     clamav_said: { original: string | null; rebuilt: string | null };
     source: {
+        how: 'upload' | 'link';
         file_name: string;
         original_link: string | null;
         final_link: string | null;
@@ -108,7 +116,7 @@ export class IntakeError extends Error {
     }
 }
 
-type Options = { headers?: Record<string, string>; body?: Readable; timeout?: number };
+type Options = { headers?: Record<string, string>; body?: Readable | string; timeout?: number };
 
 /** Asks the service one thing. Throws an IntakeError if it can't be reached or says no. */
 const ask = (method: 'GET' | 'POST', address: string, options: Options = {}) =>
@@ -147,10 +155,13 @@ const ask = (method: 'GET' | 'POST', address: string, options: Options = {}) =>
             }
         );
         asked.on('error', unreachable);
+        if (body === undefined || typeof body === 'string') {
+            asked.end(body);
+            return;
+        }
         // Also stops the request if the upload is cut off, so the service throws away what it has.
         // Errors end up in the listener above
-        if (body) pipeline(body, asked, () => {});
-        else asked.end();
+        pipeline(body, asked, () => {});
     });
 
 const readError = (answer: Buffer) => {
@@ -178,8 +189,9 @@ const bookAddress = (id: string) => {
 export const listBooks = async (timeout?: number) =>
     (await askJson<{ books: Book[] }>('/books', timeout)).books;
 
-/** Whether a book is waiting for a yes or no. */
-const isWaitingForYou = ({ state }: Book) => state === 'ready' || state === 'failed';
+/** Whether a book is waiting for you: for a yes or no, or because its link didn't work. */
+const isWaitingForYou = ({ state }: Book) =>
+    state === 'ready' || state === 'failed' || state === 'not_downloaded';
 
 /**
  * How many books are waiting for a yes or no, or `null` if the service can't be reached. Doesn't wait
@@ -223,6 +235,30 @@ export const addBook = async (name: string, body: Readable, size: string | null)
         },
         timeout: UPLOAD_TIMEOUT,
     });
+};
+
+/**
+ * What happened to the links. With `others`, nothing was added yet: those are the sites that need a warning first.
+ * `line` is a whole line as it was pasted.
+ */
+export type AddedLinks =
+    | { others: string[] }
+    | { added: number; refused: { line: string; link: string; why: string }[] };
+
+/** Adds a book for each link, one on each line, maybe with a name in front of it. The service checks them, and downloads one at a time. */
+export const addLinks = async (text: string, othersAreFine: boolean) =>
+    JSON.parse(
+        (
+            await ask('POST', '/links', {
+                body: JSON.stringify({ text, others_are_fine: othersAreFine }),
+                headers: { 'Content-Type': 'application/json' },
+            })
+        ).toString('utf8')
+    ) as AddedLinks;
+
+/** Downloads a book again, if that didn't work. */
+export const retryBook = async (id: string) => {
+    await ask('POST', `${bookAddress(id)}/retry`);
 };
 
 /** Gives a book to the library. `fingerprint` is the sha256 of the copy in the report you saw. */

@@ -9,6 +9,7 @@ type DecisionFormProps = {
     fingerprint?: string;
     canReject?: boolean;
     canResend?: boolean;
+    canRetry?: boolean;
 };
 
 const INITIAL: DecisionState = {};
@@ -17,10 +18,16 @@ const confirmFirst = (question: string) => (event: MouseEvent) => {
     if (!window.confirm(question)) event.preventDefault();
 };
 
-/** The buttons for one book, all the same size: whichever of no, send again and yes it can have right now. */
-export function DecisionForm({ id, fingerprint, canReject, canResend }: DecisionFormProps) {
+/** The buttons for one book, all the same size: whichever of no, send again, try again and yes it can have right now. */
+export function DecisionForm({
+    id,
+    fingerprint,
+    canReject,
+    canResend,
+    canRetry,
+}: DecisionFormProps) {
     const [state, formAction, pending] = useActionState(decide, INITIAL);
-    if (!fingerprint && !canReject && !canResend) return null;
+    if (!fingerprint && !canReject && !canResend && !canRetry) return null;
 
     return (
         <form action={formAction} className="flex flex-col gap-3">
@@ -54,6 +61,17 @@ export function DecisionForm({ id, fingerprint, canReject, canResend }: Decision
                         )}
                     >
                         Send it again
+                    </Button>
+                )}
+                {canRetry && (
+                    <Button
+                        type="submit"
+                        fullWidth
+                        name="decision"
+                        value="retry"
+                        disabled={pending}
+                    >
+                        Try again
                     </Button>
                 )}
                 {fingerprint && (

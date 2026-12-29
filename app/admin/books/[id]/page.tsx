@@ -8,6 +8,7 @@ import { BookText } from '../book-text';
 import { DecisionForm } from '../decision-form';
 import {
     CHECKS,
+    describeBookDate,
     describeDate,
     describeFinding,
     describeLanguage,
@@ -106,7 +107,11 @@ const Top = ({ book }: { book: BookWithReport }) => {
     const canApprove = state === 'ready' && book.can_approve;
     const rights = report?.rights;
     const authors = rights?.authors.join(', ');
-    const facts = [rights?.publisher, rights?.date, describeLanguage(rights?.language)];
+    const facts = [
+        rights?.publisher,
+        describeBookDate(rights?.date),
+        describeLanguage(rights?.language),
+    ];
 
     return (
         <header
@@ -142,8 +147,12 @@ const Top = ({ book }: { book: BookWithReport }) => {
                 <DecisionForm
                     id={id}
                     fingerprint={canApprove ? report?.rebuilt?.sha256 : undefined}
-                    canReject={isWaiting(book) || state === 'queued' || state === 'checking'}
+                    canReject={
+                        isWaiting(book) ||
+                        ['linked', 'downloading', 'queued', 'checking'].includes(state)
+                    }
                     canResend={state === 'given'}
+                    canRetry={state === 'not_downloaded'}
                 />
             </div>
             {/* Fills the space beside the cover, or the whole width on a phone */}
@@ -171,6 +180,13 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
                 </span>
                 <div className="flex min-w-0 flex-col gap-3">
                     <Text weight="semibold">{describeState(book)}</Text>
+                    {book.problem && <Text>{book.problem}</Text>}
+                    {/* Until there's a report, which has it too */}
+                    {!report && book.link && (
+                        <Text size="sm" color="text-secondary">
+                            <BookText>{book.link}</BookText>
+                        </Text>
+                    )}
                     {report?.decision.reasons.map((reason) => {
                         // A code in front means it's about something in the book, with examples
                         const finding = report.findings.find(
@@ -378,10 +394,13 @@ const Work = ({ report }: { report: Report }) => {
 const Origin = ({ book, report }: { book: BookWithReport; report: Report }) => {
     const { rights, source, rebuilt } = report;
     const size = describeSize(source.size_bytes);
-    // Links are text here, not something to click
+    // Links are text here, not something to click. "Came from" is where the link led in the end,
+    // if that's somewhere else
     const details = [
         ['Source', source.original_link || rights?.source],
-        ['File', source.file_name],
+        source.how === 'link'
+            ? ['Came from', source.final_link === source.original_link ? null : source.final_link]
+            : ['File', source.file_name],
         ['Size', rebuilt ? `${size}, now ${describeSize(rebuilt.size_bytes)}` : size],
         ['Added', describeDate(book.received_at)],
     ];

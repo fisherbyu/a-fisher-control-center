@@ -1,5 +1,6 @@
-import { H1, Text } from 'thread-ui';
+import { H1, H2, Text } from 'thread-ui';
 import { requireAdmin } from '@/lib/admin';
+import { LinksForm } from '../links-form';
 import { UploadForm } from '../upload-form';
 
 /** Adding a book. */
@@ -16,6 +17,15 @@ export default async function AddBookPage() {
                 </Text>
             </div>
             <UploadForm />
+            <section className="flex flex-col gap-3 border-0 border-t border-solid border-[var(--thread-structure-subtle)] pt-6">
+                <H2 marginBottom={false}>Or paste links</H2>
+                <Text color="text-secondary">
+                    A Project Gutenberg page, or a link straight to an EPUB. One on each line. You
+                    can put a name in front of it, which shows until the checks find the book&apos;s
+                    title.
+                </Text>
+                <LinksForm />
+            </section>
         </div>
     );
 }

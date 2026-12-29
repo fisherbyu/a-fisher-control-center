@@ -1,13 +1,22 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/admin';
-import { approveBook, IntakeError, isBookId, rejectBook, resendBook } from '@/lib/intake';
+import {
+    addLinks,
+    approveBook,
+    IntakeError,
+    isBookId,
+    rejectBook,
+    resendBook,
+    retryBook,
+    type AddedLinks,
+} from '@/lib/intake';
 
 /** What a book's buttons show after a click: nothing (the page shows its new state), or what went wrong. */
 export type DecisionState = { error?: string };
 
 /**
- * Carries out yes, no or send again for one book, depending on which button was clicked.
+ * Carries out yes, no, send again or try again for one book, depending on which button was clicked.
  * Checks the admin first: Next.js lets any page's POST run this, including the public /request.
  */
 export const decide = async (
@@ -35,6 +44,9 @@ export const decide = async (
             case 'again':
                 await resendBook(id);
                 break;
+            case 'retry':
+                await retryBook(id);
+                break;
             default:
                 return { error: 'Unknown choice' };
         }
@@ -45,4 +57,22 @@ export const decide = async (
     // Also after an error: it can mean the book was already decided, e.g. in another tab
     revalidatePath('/admin', 'layout');
     return { error };
+};
+
+export type LinksState = { result?: AddedLinks; error?: string };
+
+/** Adds the pasted links. With links to sites we don't know, it only does that once you've said that's fine. */
+export const sendLinks = async (text: string, othersAreFine: boolean): Promise<LinksState> => {
+    await requireAdmin();
+    // Whatever was sent, not only what the form sends
+    if (typeof text !== 'string' || !text.trim()) return { error: 'Paste a link first' };
+
+    try {
+        const result = await addLinks(text, othersAreFine === true);
+        revalidatePath('/admin', 'layout');
+        return { result };
+    } catch (error) {
+        if (error instanceof IntakeError) return { error: error.message };
+        throw error;
+    }
 };

@@ -4,7 +4,10 @@ import type { Book, BookState, Finding, Result } from '@/lib/intake';
 /** The checks' own words for things, in plain ones. The codes are in a-fisher-data-center/book-intake/rules.md. */
 
 const STATES: Record<Exclude<BookState, 'ready'>, string> = {
-    queued: 'In line to be checked',
+    linked: 'Waiting to be downloaded',
+    downloading: 'Being downloaded',
+    not_downloaded: "Couldn't be downloaded",
+    queued: 'Waiting to be checked',
     checking: 'Being checked, which takes a few minutes',
     failed: "Couldn't be checked, so it can only be deleted",
     adding: 'On its way to your library',
@@ -30,23 +33,27 @@ export const describeState = ({ state, result, can_approve }: Book) => {
     return result ? RESULTS[result] : STATES.failed;
 };
 
-/** Whether it's waiting for a yes or no. */
-export const isWaiting = ({ state }: Book) => state === 'ready' || state === 'failed';
+/** Whether it's waiting for you: for a yes or no, or because its link didn't work. */
+export const isWaiting = ({ state }: Book) =>
+    state === 'ready' || state === 'failed' || state === 'not_downloaded';
 
 /** Whether it changes by itself in a moment, so the page keeps updating. */
 export const isBusy = ({ state }: Book) =>
-    ['queued', 'checking', 'adding', 'removing'].includes(state);
+    ['linked', 'downloading', 'queued', 'checking', 'adding', 'removing'].includes(state);
 
 type Status = { label: string; icon: IconProps['name']; color: IconProps['color'] };
 
 const STATUSES: Record<Exclude<BookState, 'ready'>, Status> = {
-    queued: { label: 'In line', icon: 'Clock', color: 'gray' },
+    linked: { label: 'Waiting to download', icon: 'Clock', color: 'gray' },
+    downloading: { label: 'Being downloaded', icon: 'DownloadSimple', color: 'info' },
+    not_downloaded: { label: "Couldn't be downloaded", icon: 'XCircle', color: 'error' },
+    queued: { label: 'Waiting to be checked', icon: 'Clock', color: 'gray' },
     checking: { label: 'Being checked', icon: 'MagnifyingGlass', color: 'info' },
     failed: { label: "Couldn't be checked", icon: 'XCircle', color: 'error' },
     adding: { label: 'Being added', icon: 'ArrowCircleRight', color: 'info' },
     given: { label: 'Given to your library', icon: 'Books', color: 'success' },
     removing: { label: 'Being deleted', icon: 'Trash', color: 'gray' },
-    done: { label: 'In your library', icon: 'Books', color: 'success' },
+    done: { label: 'Given to your library', icon: 'Books', color: 'success' },
     rejected: { label: 'Deleted', icon: 'Trash', color: 'gray' },
     expired: { label: 'Deleted after 30 days', icon: 'Trash', color: 'gray' },
     refused: { label: 'Not added', icon: 'XCircle', color: 'error' },
@@ -140,6 +147,15 @@ export const describeDay = (time: string) =>
         month: 'short',
         day: 'numeric',
     });
+
+/**
+ * "1813" for "1813-01-28T00:00:00+00:00". Nothing for year 101, which is what Calibre writes when there's no date.
+ * Anything that isn't a normal date stays as the book has it.
+ */
+export const describeBookDate = (date: string | undefined) => {
+    if (date?.startsWith('0101-01-01')) return undefined;
+    return date && (/^(\d{4})(?:-\d{2}){0,2}(?:T.*)?$/.exec(date)?.[1] ?? date);
+};
 
 /** "English" for "en". Whatever the book says if it isn't a real code. */
 export const describeLanguage = (code: string | undefined) => {
