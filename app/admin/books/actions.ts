@@ -66,6 +66,7 @@ export type EditedBook = {
     authors: string[];
     year: string;
     chapters: { title: string; level: number; removed: boolean }[];
+    licenseToBack: boolean;
 };
 
 /** Keeps the edits as a draft, or checks the book again with them. */

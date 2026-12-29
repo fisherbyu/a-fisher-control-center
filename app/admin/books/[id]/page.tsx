@@ -6,7 +6,7 @@ import { requireAdmin } from '@/lib/admin';
 import { getBook, IntakeError, type BookWithReport, type Finding, type Report } from '@/lib/intake';
 import { AutoRefresh } from '../auto-refresh';
 import { BookText } from '../book-text';
-import { CopyReport } from '../copy-report';
+import { CopyReport, CopyText } from '../copy-report';
 import { DecisionForm } from '../decision-form';
 import {
     CHECKS,
@@ -58,51 +58,79 @@ const Panel = ({ title, action, className = '', children }: PanelProps) => (
     </section>
 );
 
-/** Something to open for more, closed to start. */
+/**
+ * Something to open for more, closed to start. The copy button only shows once it's open, but its space
+ * is always kept. It's laid over the summary and not inside it, so a click on it doesn't close this.
+ */
 const More = ({
     title,
     count,
+    lines,
     children,
 }: {
     title: string;
-    count?: number;
+    count: number;
+    /** Everything in it, to copy */
+    lines: string[];
     children: ReactNode;
 }) => (
-    <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded py-1.5 hover:bg-[var(--thread-hover)] [&::-webkit-details-marker]:hidden">
-            <span className="flex shrink-0 transition-transform group-open:rotate-90">
-                <Icon name="CaretRight" size={12} color="gray" />
-            </span>
-            <span className="min-w-0 flex-1">
-                <Text as="span" size="sm">
-                    {title}
-                </Text>
-            </span>
-            {count !== undefined && (
-                <Text as="span" size="sm" color="text-secondary">
-                    {count}
-                </Text>
-            )}
-        </summary>
-        <div className="flex flex-col gap-1 pb-2 pl-5">{children}</div>
-    </details>
+    <div className="relative">
+        <details className="group/more peer/more">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded py-1.5 hover:bg-[var(--thread-hover)] [&::-webkit-details-marker]:hidden">
+                <span className="flex shrink-0 transition-transform group-open/more:rotate-90">
+                    <Icon name="CaretRight" size={12} color="gray" />
+                </span>
+                <span className="min-w-0 flex-1 pr-6">
+                    <Text as="span" size="sm">
+                        {title}
+                    </Text>
+                </span>
+                <span className="w-8 shrink-0 text-right">
+                    <Text as="span" size="sm" color="text-secondary">
+                        {count}
+                    </Text>
+                </span>
+            </summary>
+            <div className="flex flex-col gap-1 pb-2 pl-5">{children}</div>
+        </details>
+        <div className="invisible absolute right-8 top-1 peer-open/more:visible">
+            <CopyText text={toText(`${title} (${count})`, lines)} what="this fix" />
+        </div>
+    </div>
 );
 
-const Examples = ({ finding: { examples, count } }: { finding: Finding }) => (
-    <>
-        {examples.map(({ file, line, text }, i) => (
-            <Text key={i} size="sm" color="text-secondary">
-                <BookText>{[file, text].filter(Boolean).join(': ') || 'No details'}</BookText>
-                {line !== null && ` (line ${line})`}
-            </Text>
-        ))}
-        {count > examples.length && (
-            <Text size="sm" color="text-secondary">
-                And {count - examples.length} more
-            </Text>
-        )}
-    </>
-);
+/** The same words as on the page, to copy. */
+const toText = (title: string, lines: string[]) =>
+    [title, ...lines.map((line) => `- ${line}`)].join('\n');
+
+const describeExample = ({ file, line, text }: Finding['examples'][number]) =>
+    ([file, text].filter(Boolean).join(': ') || 'No details') + (line ? ` (line ${line})` : '');
+
+const findingLines = ({ examples, count }: Finding) => [
+    ...examples.map(describeExample),
+    ...(count > examples.length ? [`And ${count - examples.length} more`] : []),
+];
+
+/**
+ * The chapters without the license the scanner moved, since the list of fixes already says that. It's
+ * always last, so in a list that was cut short it's one of those left out.
+ */
+const withoutLicense = ({ chapters, chapters_left_out: leftOut, findings }: Report) => {
+    const moved = findings.find(({ code }) => code === 'license.moved')?.count ?? 0;
+    const notShown = Math.min(moved, leftOut);
+    let end = chapters.length;
+    for (let left = moved - notShown; left > 0; left--) {
+        if (/^License( \d+)?$/.test(chapters[end - 1]?.title ?? '')) end--;
+    }
+    return { chapters: chapters.slice(0, end), leftOut: leftOut - notShown };
+};
+
+const Examples = ({ finding }: { finding: Finding }) =>
+    findingLines(finding).map((line, i) => (
+        <Text key={i} size="sm" color="text-secondary">
+            <BookText>{line}</BookText>
+        </Text>
+    ));
 
 /** For the details and the chapters. With a draft, "Finish editing" is up with the buttons instead. */
 const EditLink = ({ book }: { book: BookWithReport }) =>
@@ -164,7 +192,7 @@ const Top = ({ book }: { book: BookWithReport }) => {
                     <BookText>{facts.filter(Boolean).join(' · ')}</BookText>
                 </Text>
                 {/* Without chapters there's no card to put it in */}
-                {report?.chapters.length === 0 && <EditLink book={book} />}
+                {report && withoutLicense(report).chapters.length === 0 && <EditLink book={book} />}
             </div>
             <div className="col-span-full empty:hidden lg:col-span-1">
                 <DecisionForm
@@ -196,13 +224,26 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
     const { icon, color } = statusOf(book);
     const virus = report?.clamav_said.original ?? report?.clamav_said.rebuilt;
 
+    const reasons = (report?.decision.reasons ?? []).map((reason) => ({
+        text: describeReason(reason),
+        // A code in front means it's about something in the book, with examples
+        finding: report?.findings.find(
+            ({ code, result }) => result !== 'fixed' && reason.startsWith(`${code} (`)
+        ),
+    }));
+    const problems = [
+        ...(book.problem ? [book.problem] : []),
+        ...reasons.map(({ text, finding }) => toText(text, finding ? findingLines(finding) : [])),
+        ...(virus ? [`The virus checker said: ${virus}`] : []),
+    ];
+
     return (
         <section className="rounded-lg bg-[var(--thread-inset)] p-4 md:p-5 lg:max-h-52 lg:overflow-y-auto">
             <div className="flex min-w-0 items-start gap-3">
                 <span className="shrink-0">
                     <Icon name={icon} size={24} color={color} filled />
                 </span>
-                <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <Text weight="semibold">{describeState(book)}</Text>
                     {book.problem && <Text>{book.problem}</Text>}
                     {book.can_edit && book.draft && (
@@ -214,63 +255,72 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
                             <BookText>{book.link}</BookText>
                         </Text>
                     )}
-                    {report?.decision.reasons.map((reason) => {
-                        // A code in front means it's about something in the book, with examples
-                        const finding = report.findings.find(
-                            ({ code, result }) =>
-                                result !== 'fixed' && reason.startsWith(`${code} (`)
-                        );
-                        return (
-                            <div key={reason}>
-                                <Text>
-                                    <BookText>{describeReason(reason)}</BookText>
-                                </Text>
-                                {finding && <Examples finding={finding} />}
-                            </div>
-                        );
-                    })}
+                    {reasons.map(({ text, finding }, i) => (
+                        <div key={i}>
+                            <Text>
+                                <BookText>{text}</BookText>
+                            </Text>
+                            {finding && <Examples finding={finding} />}
+                        </div>
+                    ))}
                     {virus && (
                         <Text size="sm" color="error">
                             The virus checker said: <BookText>{virus}</BookText>
                         </Text>
                     )}
                 </div>
+                {problems.length > 0 && (
+                    <CopyText
+                        text={[describeState(book), ...problems].join('\n\n')}
+                        what="everything here"
+                    />
+                )}
             </div>
         </section>
     );
 };
 
 /** What's in the book, the main thing on the page. */
-const Chapters = ({
-    book,
-    report: { chapters, chapters_left_out: leftOut },
-}: {
-    book: BookWithReport;
-    report: Report;
-}) => (
-    <Panel title="Chapters" action={<EditLink book={book} />}>
-        <ol className="m-0 list-none p-0">
-            {chapters.map(({ title, level }, i) => (
-                <li
-                    key={i}
-                    className="border-0 border-t border-solid border-[var(--thread-structure-subtle)] py-2.5"
-                    style={{ paddingLeft: `${Math.min(level, MAX_INDENT) * 1.5}rem` }}
-                >
-                    <Text weight={level === 0 ? 'medium' : 'regular'}>
-                        <BookText>{title}</BookText>
+const Chapters = ({ book, report }: { book: BookWithReport; report: Report }) => {
+    const { chapters, leftOut } = withoutLicense(report);
+    const text = [
+        'Chapters',
+        ...chapters.map(({ title, level }) => `${'  '.repeat(level)}- ${title}`),
+        ...(leftOut > 0 ? [`And ${leftOut} more`] : []),
+    ].join('\n');
+    return (
+        <Panel
+            title="Chapters"
+            action={
+                <div className="flex items-center gap-3">
+                    <EditLink book={book} />
+                    <CopyText text={text} what="the chapters" />
+                </div>
+            }
+        >
+            <ol className="m-0 list-none p-0">
+                {chapters.map(({ title, level }, i) => (
+                    <li
+                        key={i}
+                        className="border-0 border-t border-solid border-[var(--thread-structure-subtle)] py-2.5"
+                        style={{ paddingLeft: `${Math.min(level, MAX_INDENT) * 1.5}rem` }}
+                    >
+                        <Text weight={level === 0 ? 'medium' : 'regular'}>
+                            <BookText>{title}</BookText>
+                        </Text>
+                    </li>
+                ))}
+            </ol>
+            {leftOut > 0 && (
+                <div className="pt-2">
+                    <Text size="sm" color="text-secondary">
+                        And {leftOut} more
                     </Text>
-                </li>
-            ))}
-        </ol>
-        {leftOut > 0 && (
-            <div className="pt-2">
-                <Text size="sm" color="text-secondary">
-                    And {leftOut} more
-                </Text>
-            </div>
-        )}
-    </Panel>
-);
+                </div>
+            )}
+        </Panel>
+    );
+};
 
 const CheckLine = ({ check: { name, status, detail } }: { check: Report['checks'][number] }) => (
     <div className="flex items-start gap-2">
@@ -293,32 +343,43 @@ const WorkLine = ({
     icon,
     title,
     summary,
+    lines,
     children,
 }: {
     icon: Pick<IconProps, 'name' | 'color'>;
     title: string;
     summary: string;
+    /** Everything in it, to copy */
+    lines: string[];
     children: ReactNode;
 }) => (
-    <details className="group">
-        <summary className="flex cursor-pointer list-none items-start gap-3 rounded-md [&::-webkit-details-marker]:hidden">
-            <span className="shrink-0">
-                <Icon {...icon} size={24} filled />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-                <Text as="span" weight="semibold">
-                    {title}
-                </Text>
-                <Text as="span" size="sm" color="text-secondary">
-                    <BookText>{summary}</BookText>
-                </Text>
-            </span>
-            <span className="flex shrink-0 pt-1.5 transition-transform group-open:rotate-90">
-                <Icon name="CaretRight" size={12} color="gray" />
-            </span>
-        </summary>
-        <div className="flex flex-col gap-2 pl-9 pt-3">{children}</div>
-    </details>
+    <div className="relative">
+        <details className="group/work peer/work">
+            <summary className="flex cursor-pointer list-none items-start gap-3 rounded-md [&::-webkit-details-marker]:hidden">
+                <span className="shrink-0">
+                    <Icon {...icon} size={24} filled />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                    {/* Room for the copy button */}
+                    <span className="pr-6">
+                        <Text as="span" weight="semibold">
+                            {title}
+                        </Text>
+                    </span>
+                    <Text as="span" size="sm" color="text-secondary">
+                        <BookText>{summary}</BookText>
+                    </Text>
+                </span>
+                <span className="flex shrink-0 pt-1.5 transition-transform group-open/work:rotate-90">
+                    <Icon name="CaretRight" size={12} color="gray" />
+                </span>
+            </summary>
+            <div className="flex flex-col gap-2 pl-9 pt-3">{children}</div>
+        </details>
+        <div className="invisible absolute right-5 top-0 peer-open/work:visible">
+            <CopyText text={toText(title, lines)} what="this section" />
+        </div>
+    </div>
 );
 
 /** How many kinds of fixes to name before "and more" */
@@ -330,7 +391,8 @@ const Work = ({ report }: { report: Report }) => {
     const failed = checks.filter(({ status }) => status === 'found' || status === 'failed');
     const skipped = checks.filter(({ status }) => status === 'skipped').length;
     const fixes = findings
-        .filter(({ result }) => result === 'fixed')
+        // That there was no license isn't something that was fixed
+        .filter(({ code, result }) => result === 'fixed' && code !== 'license.none')
         .sort((a, b) => b.count - a.count);
     const fixCount = fixes.reduce((sum, { count }) => sum + count, 0);
     const named = fixes.slice(0, NAMED_FIXES).map(describeFinding).join(', ');
@@ -365,6 +427,15 @@ const Work = ({ report }: { report: Report }) => {
                             ? 'No virus, and nothing unsafe left in the rebuilt book'
                             : failed.map(({ name }) => CHECKS[name] ?? name).join(', ')
                     }
+                    lines={[
+                        ...checks.map(
+                            ({ name, status, detail }) =>
+                                `${CHECKS[name] ?? name} (${status}): ${detail}`
+                        ),
+                        ...epubcheck.examples.map(({ file, text }) =>
+                            [file, text].filter(Boolean).join(': ')
+                        ),
+                    ]}
                 >
                     {checks.map((check) => (
                         <CheckLine key={check.name} check={check} />
@@ -380,12 +451,17 @@ const Work = ({ report }: { report: Report }) => {
                         icon={{ name: 'Wrench', color: 'info' }}
                         title={`${fixCount} small ${fixCount === 1 ? 'fix' : 'fixes'}`}
                         summary={fixes.length > NAMED_FIXES ? `${named} and more` : named}
+                        lines={fixes.flatMap((finding) => [
+                            `${describeFinding(finding)} (${finding.count})`,
+                            ...findingLines(finding).map((line) => `  ${line}`),
+                        ])}
                     >
                         {fixes.map((finding) => (
                             <More
                                 key={finding.code}
                                 title={describeFinding(finding)}
                                 count={finding.count}
+                                lines={findingLines(finding)}
                             >
                                 <Examples finding={finding} />
                             </More>
@@ -403,6 +479,15 @@ const Work = ({ report }: { report: Report }) => {
                         ]
                             .filter(Boolean)
                             .join(', ')}
+                        lines={[
+                            ...images.map(
+                                ({ file, action }) => `${file}: ${action.replaceAll('_', ' ')}`
+                            ),
+                            ...fonts.map(
+                                ({ file, name, action, now }) =>
+                                    `${name || file}: ${action}${now ? ` for ${now}` : ''}`
+                            ),
+                        ]}
                     >
                         {images.map(({ file, action }, i) => (
                             <Text key={`picture-${i}`} size="sm" color="text-secondary">
@@ -482,7 +567,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     const isOld = found.state === 'queued' || found.state === 'checking';
     const book = isOld ? { ...found, report: null } : found;
     const { report } = book;
-    const hasChapters = !!report && report.chapters.length > 0;
+    const hasChapters = !!report && withoutLicense(report).chapters.length > 0;
     return (
         // Fills the window on a wide screen, unless that would leave no room for the cards
         <article className="mx-auto flex max-w-5xl flex-col gap-6 lg:h-full lg:gap-4 xl:gap-6">

@@ -70,7 +70,7 @@ export type Original = {
     title: string;
     authors: string[];
     date: string;
-    /** Without the license, which can't be edited */
+    /** Without the license, which can only be moved */
     chapters: { title: string; level: number }[];
     chapters_left_out?: number;
 };
@@ -82,6 +82,8 @@ export type BookEdits = {
     year?: string;
     /** One for each chapter in the original, in the same order. The title is only there if it's different */
     chapters?: { title?: string; level: number; removed?: true }[];
+    /** Moves the license to the back. Without this it stays where the publisher put it */
+    licenseToBack?: true;
 };
 
 /** What the checks found. a-fisher-data-center/book-intake/report-example.json is a whole one. */

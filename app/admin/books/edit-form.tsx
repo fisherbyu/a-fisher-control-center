@@ -15,6 +15,8 @@ const SAVE_AFTER = 800;
 type EditFormProps = {
     id: string;
     original: Original;
+    /** Whether the scanner is certain it found one */
+    hasLicense: boolean;
     /** The edits that are already in the book */
     saved: BookEdits;
     /** The ones that aren't yet, from last time */
@@ -34,13 +36,14 @@ const fillIn = (original: Original, edits: BookEdits): EditedBook => ({
             removed: edit?.removed ?? false,
         };
     }),
+    licenseToBack: edits.licenseToBack ?? false,
 });
 
 /**
  * The details and chapters of one book. Changes are kept as you make them, but only get into the book with "Save and
  * check again".
  */
-export function EditForm({ id, original, saved, draft }: EditFormProps) {
+export function EditForm({ id, original, hasLicense, saved, draft }: EditFormProps) {
     const router = useRouter();
     const [book, setBook] = useState(() => fillIn(original, draft ?? saved));
     // As typed, so an empty line doesn't disappear while you're still on it
@@ -178,6 +181,27 @@ export function EditForm({ id, original, saved, draft }: EditFormProps) {
                         disabled={isSending}
                         onChange={(event) => change({ ...book, year: event.target.value.trim() })}
                     />
+                    {hasLicense && (
+                        <label className="flex cursor-pointer items-start gap-2">
+                            <input
+                                type="checkbox"
+                                className="mt-1 shrink-0"
+                                checked={book.licenseToBack}
+                                disabled={isSending}
+                                onChange={(event) =>
+                                    change({ ...book, licenseToBack: event.target.checked })
+                                }
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                <Text as="span">Move the license to the back</Text>
+                                <Text as="span" size="sm" color="text-secondary">
+                                    {book.licenseToBack
+                                        ? 'It becomes the last page. Its text stays the same'
+                                        : 'It stays where the publisher put it'}
+                                </Text>
+                            </span>
+                        </label>
+                    )}
                     <div className="flex flex-col items-start gap-2">
                         {isChanged && (
                             <Button

@@ -22,5 +22,13 @@ export default async function EditBookPage({ params }: { params: Promise<{ id: s
 
     const { id, can_edit: canEdit, draft, report } = book;
     if (!canEdit || !report?.original) redirect(`/admin/books/${id}`);
-    return <EditForm id={id} original={report.original} saved={report.edits ?? {}} draft={draft} />;
+    return (
+        <EditForm
+            id={id}
+            original={report.original}
+            hasLicense={!!report.rights?.license_section.found}
+            saved={report.edits ?? {}}
+            draft={draft}
+        />
+    );
 }
