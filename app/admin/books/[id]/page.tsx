@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { Card, H2, Icon, Text, type IconProps } from 'thread-ui';
+import { H2, H3, Icon, Text, type IconProps } from 'thread-ui';
 import { requireAdmin } from '@/lib/admin';
 import { getBook, IntakeError, type BookWithReport, type Finding, type Report } from '@/lib/intake';
 import { AutoRefresh } from '../auto-refresh';
@@ -8,12 +8,12 @@ import { BookText } from '../book-text';
 import { DecisionForm } from '../decision-form';
 import {
     CHECKS,
+    describeDate,
     describeFinding,
     describeLanguage,
     describeReason,
     describeSize,
     describeState,
-    describeTime,
     isWaiting,
     statusOf,
 } from '../words';
@@ -36,6 +36,23 @@ const readBook = async (id: string) => {
         throw error;
     }
 };
+
+type PanelProps = { title: string; className?: string; children: ReactNode };
+
+/**
+ * Looks like thread-ui's Card, which can't scroll inside. On a wide screen the title stays put and
+ * whatever doesn't fit scrolls under it.
+ */
+const Panel = ({ title, className = '', children }: PanelProps) => (
+    <section
+        className={`flex min-h-0 min-w-0 flex-col rounded-md border border-solid border-[var(--thread-structure-subtle)] bg-[var(--thread-surface)] shadow-sm ${className}`}
+    >
+        <div className="px-5 pb-3 pt-5">
+            <H3 marginBottom={false}>{title}</H3>
+        </div>
+        <div className="min-h-0 px-5 pb-5 lg:overflow-y-auto">{children}</div>
+    </section>
+);
 
 /** Something to open for more, closed to start. */
 const More = ({
@@ -105,7 +122,7 @@ const Top = ({ book }: { book: BookWithReport }) => {
                 <img
                     src={`/admin/books/${id}/cover`}
                     alt="Cover"
-                    className="block h-auto w-20 rounded shadow-md md:w-28 lg:row-span-2 lg:w-36"
+                    className="block h-auto w-20 rounded shadow-md md:w-28 lg:row-span-2 xl:w-36"
                 />
             )}
             <div className="flex min-w-0 flex-col gap-1">
@@ -147,7 +164,7 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
     const virus = report?.clamav_said.original ?? report?.clamav_said.rebuilt;
 
     return (
-        <section className="rounded-lg bg-[var(--thread-inset)] p-4 md:p-5">
+        <section className="rounded-lg bg-[var(--thread-inset)] p-4 md:p-5 lg:max-h-52 lg:overflow-y-auto">
             <div className="flex min-w-0 items-start gap-3">
                 <span className="shrink-0">
                     <Icon name={icon} size={24} color={color} filled />
@@ -182,7 +199,7 @@ const Verdict = ({ book }: { book: BookWithReport }) => {
 
 /** What's in the book, the main thing on the page. */
 const Chapters = ({ report: { chapters, chapters_left_out: leftOut } }: { report: Report }) => (
-    <Card title={{ text: 'Chapters' }} fullWidth>
+    <Panel title="Chapters">
         <ol className="m-0 list-none p-0">
             {chapters.map(({ title, level }, i) => (
                 <li
@@ -203,7 +220,7 @@ const Chapters = ({ report: { chapters, chapters_left_out: leftOut } }: { report
                 </Text>
             </div>
         )}
-    </Card>
+    </Panel>
 );
 
 const CheckLine = ({ check: { name, status, detail } }: { check: Report['checks'][number] }) => (
@@ -272,7 +289,7 @@ const Work = ({ report }: { report: Report }) => {
     const leftOut = images.length - redrawn;
 
     return (
-        <Card title={{ text: 'Checked and cleaned' }} fullWidth>
+        <Panel title="Checked and cleaned" className="lg:max-h-full lg:flex-1">
             <div className="flex flex-col gap-5">
                 <WorkLine
                     icon={
@@ -353,54 +370,41 @@ const Work = ({ report }: { report: Report }) => {
                     </WorkLine>
                 )}
             </div>
-        </Card>
+        </Panel>
     );
 };
 
-/** The file and who may use it. */
+/** Which file this is, a line each on a wide screen, with the whole text on hover. Rights and license are in the book itself. */
 const Origin = ({ book, report }: { book: BookWithReport; report: Report }) => {
     const { rights, source, rebuilt } = report;
-    // Often the same link again
-    const numbers = rights?.identifiers.filter((number) => number !== rights.source);
     const size = describeSize(source.size_bytes);
     // Links are text here, not something to click
-    const details: [string, string | null | undefined][] = [
-        ...(rights?.contributors ?? []).map(({ name, role }): [string, string] => [
-            role ? role[0].toUpperCase() + role.slice(1) : 'With',
-            name,
-        ]),
-        ['Rights', rights?.rights],
-        ['License', rights?.license_section.starts_with],
-        ['Source', rights?.source],
-        ['Numbers', numbers?.join(', ')],
+    const details = [
+        ['Source', source.original_link || rights?.source],
         ['File', source.file_name],
-        ['Link', source.original_link],
-        ['Which led to', source.final_link],
         ['Size', rebuilt ? `${size}, now ${describeSize(rebuilt.size_bytes)}` : size],
-        ['Added', describeTime(book.received_at)],
+        ['Added', describeDate(book.received_at)],
     ];
     return (
-        <Card title={{ text: 'Where it came from' }} fullWidth>
-            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
-                {details.map(
-                    ([name, value], i) =>
-                        value && (
-                            <div key={i} className="contents">
-                                <dt>
-                                    <Text size="sm" color="text-secondary">
-                                        <BookText>{name}</BookText>
-                                    </Text>
-                                </dt>
-                                <dd className="m-0">
-                                    <Text size="sm">
-                                        <BookText>{value}</BookText>
-                                    </Text>
-                                </dd>
-                            </div>
-                        )
-                )}
-            </dl>
-        </Card>
+        <dl className="m-0 grid shrink-0 grid-cols-2 gap-x-6 gap-y-2 rounded-md border border-solid border-[var(--thread-structure-subtle)] px-5 py-3 shadow-sm">
+            {details.map(
+                ([name, value]) =>
+                    value && (
+                        <div key={name} className="min-w-0" title={value}>
+                            <dt>
+                                <Text size="xs" color="text-secondary">
+                                    {name}
+                                </Text>
+                            </dt>
+                            <dd className="m-0 lg:truncate">
+                                <Text as="span" size="sm">
+                                    <BookText>{value}</BookText>
+                                </Text>
+                            </dd>
+                        </div>
+                    )
+            )}
+        </dl>
     );
 };
 
@@ -419,23 +423,27 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     if (!book) notFound();
 
     const { report } = book;
+    const hasChapters = !!report && report.chapters.length > 0;
     return (
-        <article className="mx-auto flex max-w-5xl flex-col gap-6">
+        // Fills the window on a wide screen, unless that would leave no room for the cards
+        <article className="mx-auto flex max-w-5xl flex-col gap-6 lg:h-full lg:gap-4 xl:gap-6">
             <Top book={book} />
             {report && (
-                <div className="grid items-start gap-6 xl:grid-cols-2">
-                    {report.chapters.length > 0 && <Chapters report={report} />}
-                    <aside
+                <div
+                    className={`grid gap-6 lg:min-h-64 lg:flex-1 lg:gap-4 xl:gap-6 lg:grid-cols-2 ${hasChapters ? '' : 'items-start'} lg:grid-rows-[minmax(0,1fr)]`}
+                >
+                    {hasChapters && <Chapters report={report} />}
+                    {/* Without chapters, these two go beside each other instead */}
+                    <div
                         className={
-                            report.chapters.length > 0
-                                ? 'flex min-w-0 flex-col gap-6'
-                                : // Nothing beside them, so they go beside each other
-                                  'grid min-w-0 items-start gap-6 xl:col-span-2 xl:grid-cols-2'
+                            hasChapters
+                                ? 'flex min-h-0 min-w-0 flex-col gap-6 lg:gap-4 xl:gap-6'
+                                : 'contents'
                         }
                     >
                         <Work report={report} />
                         <Origin book={book} report={report} />
-                    </aside>
+                    </div>
                 </div>
             )}
         </article>

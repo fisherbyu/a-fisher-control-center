@@ -143,7 +143,10 @@ export function BooksView({ books, error, children }: BooksViewProps) {
                     <div className="px-4 pt-4 md:hidden">
                         <BackLink href={HOME}>Books</BackLink>
                     </div>
-                    <div className="px-4 pb-10 pt-4 md:px-8 md:pt-8">{children}</div>
+                    {/* As tall as the window on a wide screen, so a page can fill it */}
+                    <div className="px-4 pb-10 pt-4 md:px-8 md:pt-8 lg:min-h-0 lg:flex-1 lg:pb-8">
+                        {children}
+                    </div>
                 </SplitView.Detail>
             </SplitView>
         </div>

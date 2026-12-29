@@ -126,12 +126,11 @@ export const describeSize = (bytes: number) =>
         ? `${Math.max(Math.round(bytes / 1024), 1)} KB`
         : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/** In Andrew's time zone. */
-export const describeTime = (time: string) =>
-    new Date(time).toLocaleString('en-US', {
+/** "Dec 28, 2026", in Andrew's time zone. */
+export const describeDate = (time: string) =>
+    new Date(time).toLocaleDateString('en-US', {
         timeZone: 'America/Denver',
         dateStyle: 'medium',
-        timeStyle: 'short',
     });
 
 /** "Dec 28", for the list. */

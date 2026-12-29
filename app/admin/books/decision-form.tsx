@@ -27,7 +27,7 @@ export function DecisionForm({ id, fingerprint, canReject, canResend }: Decision
             <input type="hidden" name="id" value={id} />
             {fingerprint && <input type="hidden" name="fingerprint" value={fingerprint} />}
             {state.error && <Text color="error">{state.error}</Text>}
-            <div className="grid grid-flow-col auto-cols-fr gap-3 lg:auto-cols-[9.5rem] lg:justify-end">
+            <div className="grid grid-flow-col auto-cols-fr gap-3 lg:auto-cols-[8.5rem] xl:auto-cols-[9.5rem] lg:justify-end">
                 {canReject && (
                     <Button
                         type="submit"
